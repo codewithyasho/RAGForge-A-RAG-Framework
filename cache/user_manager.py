@@ -149,6 +149,42 @@ class UserManager:
         return True, user
 
     # ==========================================================
+    # RATE LIMIT PRE-CHECK
+    # ==========================================================
+
+    def check_rate_limit(self, ip: str):
+
+        user = self.get_user(ip)
+
+        if user["llm_requests"] >= DAILY_LIMIT:
+
+            return False, user
+
+        return True, user
+
+    # ==========================================================
+    # CONSUME RATE LIMIT
+    # ==========================================================
+
+    def consume_request(self, ip: str):
+
+        user = self.get_user(ip)
+
+        if user["llm_requests"] >= DAILY_LIMIT:
+
+            return False, user
+
+        user["llm_requests"] += 1
+
+        user["remaining"] = DAILY_LIMIT - user["llm_requests"]
+
+        user["last_request"] = self._now()
+
+        self.save_user(user)
+
+        return True, user
+
+    # ==========================================================
     # CACHE HIT
     # ==========================================================
 

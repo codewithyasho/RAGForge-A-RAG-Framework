@@ -20,7 +20,7 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 # Admin
 # ==============================
 
-ADMIN_KEY = os.getenv("ADMIN_KEY")
+ADMIN_KEY = os.getenv("ADMIN_KEY", "admin_secret_key_123")
 
 # ==============================
 # Rate Limiting

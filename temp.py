@@ -11,10 +11,12 @@ while True:
     if q == "0":
         break
 
-    answer = engine.chat(q)
+    result = engine.chat("127.0.0.1", q)
 
     print()
 
-    print(answer)
+    print(f"[{result['provider'].upper()} / {result['model']}]")
+
+    print(result['answer'])
 
     print()

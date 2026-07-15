@@ -1,4 +1,6 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 
 from models.schemas import ChatRequest
 
@@ -11,24 +13,48 @@ from rag.engine import RAGEngine
 
 
 # ==========================================================
+# INITIALIZE SERVICES (Load Once)
+# ==========================================================
+
+user_manager = UserManager()
+
+engine = RAGEngine()
+
+response_cache = ResponseCache()
+
+
+# ==========================================================
+# FASTAPI LIFESPAN
+# ==========================================================
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+
+    # Cleanup expired users on startup
+    deleted_count = user_manager.delete_old_users()
+
+    print(f"Database cleanup: Deleted {deleted_count} expired user records.")
+
+    yield
+
+
+# ==========================================================
 # FASTAPI
 # ==========================================================
 
 app = FastAPI(
     title="AIForge",
-    version="1.1.0"
+    version="1.1.0",
+    lifespan=lifespan
 )
 
-
-# ==========================================================
-# INITIALIZE SERVICES (Load Once)
-# ==========================================================
-
-engine = RAGEngine()
-
-user_manager = UserManager()
-
-response_cache = ResponseCache()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Allows all origins. Adjust this in production to match your frontend domain.
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 # ==========================================================
@@ -109,10 +135,10 @@ def chat(
     # -------------------------------------------------------
 
     # -------------------------------------------------------
-    # RATE LIMIT
+    # RATE LIMIT (PRE-CHECK ONLY)
     # -------------------------------------------------------
 
-    allowed, user = user_manager.allow_request(ip)
+    allowed, user = user_manager.check_rate_limit(ip)
 
     if not allowed:
 
@@ -125,10 +151,32 @@ def chat(
         )
 
     # -------------------------------------------------------
-    # RAG ENGINE
+    # RAG ENGINE (PASS IP)
     # -------------------------------------------------------
 
-    answer = engine.chat(prompt)
+    try:
+
+        result = engine.chat(ip, prompt)
+
+        answer = result["answer"]
+
+        provider = result["provider"]
+
+    except Exception as e:
+
+        raise HTTPException(
+
+            status_code=502,
+
+            detail=f"LLM Gateway Error: {str(e)}"
+
+        )
+
+    # -------------------------------------------------------
+    # CONFIRM RATE LIMIT CONSUMPTION (ON SUCCESS)
+    # -------------------------------------------------------
+
+    _, user = user_manager.consume_request(ip)
 
     # -------------------------------------------------------
     # SAVE CACHE
@@ -149,7 +197,7 @@ def chat(
 
         "cached": False,
 
-        "provider": "rag",
+        "provider": provider,
 
         "remaining_questions": user["remaining"],
 
